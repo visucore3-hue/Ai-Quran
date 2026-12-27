@@ -32,9 +32,9 @@ jobs:
           java-version: '17'
       - name: Install FFmpeg
         run: |
-    sudo apt-get update
-    sudo apt-get install -y ffmpeg
-    ffmpeg -version
+     sudo apt-get update
+      sudo apt-get install -y ffmpeg
+  ffmpeg -version
       - name: Java and Python tests
         run: sh "$PROJECT/run-tests.sh"
 

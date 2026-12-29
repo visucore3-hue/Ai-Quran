@@ -1,4 +1,4 @@
-name: Recitation accuracy
+name: Recitation Accuracy
 
 on:
   workflow_dispatch:
@@ -7,9 +7,9 @@ permissions:
   contents: read
 
 jobs:
-  eval:
+  evaluate:
     runs-on: ubuntu-latest
-    timeout-minutes: 40
+    timeout-minutes: 90
 
     steps:
       - uses: actions/checkout@v7
@@ -17,54 +17,63 @@ jobs:
       - name: Locate project
         run: |
           if [ ! -f settings.gradle.kts ] && [ ! -f ai-quran/settings.gradle.kts ]; then
-            ZIP_FILE="$(find . -maxdepth 1 -type f -iname '*.zip' -print -quit)"
-            if [ -z "$ZIP_FILE" ]; then
-              echo "Project ZIP not found"
-              exit 1
-            fi
-            unzip -q "$ZIP_FILE"
+            zip=$(ls ai-quran*.zip | sort -V | tail -n 1)
+            unzip -q "$zip"
           fi
-
-          if [ -f settings.gradle.kts ]; then
-            echo "PROJECT=." >> "$GITHUB_ENV"
-          else
-            echo "PROJECT=ai-quran" >> "$GITHUB_ENV"
-          fi
+          if [ -f settings.gradle.kts ]; then dir=.; else dir=ai-quran; fi
+          test -f "$dir/settings.gradle.kts"
+          echo "PROJECT=$dir" >> "$GITHUB_ENV"
 
       - uses: actions/setup-java@v6
         with:
           distribution: temurin
           java-version: '17'
 
-      - name: Tools, model and Quran text
+      - uses: actions/setup-python@v6
+        with:
+          python-version: '3.11'
+
+      - name: Install evaluation tools
         run: |
           sudo apt-get update -qq
-          sudo apt-get install -y -qq ffmpeg
-          pip install -q sherpa-onnx==2.0.4 numpy
-          mkdir -p model assets
+          sudo apt-get install -y ffmpeg
+          pip install sherpa-onnx==2.0.4 numpy
 
+      - name: Download Quran text and assets
+        run: |
+          python3 -B "$PROJECT/tools/fetch_assets.py" \
+            "$PROJECT/app/src/main/assets"
+
+      - name: Download small Quran model
+        run: |
+          mkdir -p model
           for f in model.int8.onnx tokens.txt; do
-            curl -fL --retry 3 -o "model/$f" \
-              "https://huggingface.co/Abdou/quran-asr-small/resolve/main/$f"
+            curl -fL --retry 3 \
+              "https://huggingface.co/Abdou/quran-asr-small/resolve/main/$f" \
+              -o "model/$f"
           done
 
-          python3 -B "$PROJECT/tools/fetch_assets.py" assets
-
-      - name: Measure
+      - name: Compile evaluation engine
         run: |
+          mkdir -p classes
+          find "$PROJECT/core/src" -name '*.java' > java-sources.txt
+          test -s java-sources.txt
           javac -encoding UTF-8 -d classes \
-            "$PROJECT"/core/src/quran/*.java \
-            "$PROJECT"/core/tools/EvalTool.java
+            @java-sources.txt \
+            "$PROJECT/core/tools/EvalTool.java"
 
-          if [ -d eval/recordings ] && [ "$PROJECT" != "." ]; then
-            mkdir -p "$PROJECT/eval/recordings"
-            cp -r eval/recordings/. "$PROJECT/eval/recordings/"
-          fi
+      - name: Run model comparison
+        run: |
+          python3 -B "$PROJECT/tools/eval.py" \
+            "$PWD/classes" \
+            "$PROJECT/app/src/main/assets" \
+            "$PWD/model" > report.md
 
-          python3 -B "$PROJECT/tools/eval.py" "$PWD/classes" assets model > report.md
           cat report.md >> "$GITHUB_STEP_SUMMARY"
 
       - uses: actions/upload-artifact@v7
+        if: always()
         with:
           name: recitation-report
           path: report.md
+          if-no-files-found: ignore

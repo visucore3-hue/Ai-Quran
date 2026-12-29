@@ -1,0 +1,70 @@
+name: Recitation accuracy
+
+on:
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  eval:
+    runs-on: ubuntu-latest
+    timeout-minutes: 40
+
+    steps:
+      - uses: actions/checkout@v7
+
+      - name: Locate project
+        run: |
+          if [ ! -f settings.gradle.kts ] && [ ! -f ai-quran/settings.gradle.kts ]; then
+            ZIP_FILE="$(find . -maxdepth 1 -type f -iname '*.zip' -print -quit)"
+            if [ -z "$ZIP_FILE" ]; then
+              echo "Project ZIP not found"
+              exit 1
+            fi
+            unzip -q "$ZIP_FILE"
+          fi
+
+          if [ -f settings.gradle.kts ]; then
+            echo "PROJECT=." >> "$GITHUB_ENV"
+          else
+            echo "PROJECT=ai-quran" >> "$GITHUB_ENV"
+          fi
+
+      - uses: actions/setup-java@v6
+        with:
+          distribution: temurin
+          java-version: '17'
+
+      - name: Tools, model and Quran text
+        run: |
+          sudo apt-get update -qq
+          sudo apt-get install -y -qq ffmpeg
+          pip install -q sherpa-onnx==2.0.4 numpy
+          mkdir -p model assets
+
+          for f in model.int8.onnx tokens.txt; do
+            curl -fL --retry 3 -o "model/$f" \
+              "https://huggingface.co/Abdou/quran-asr-small/resolve/main/$f"
+          done
+
+          python3 -B "$PROJECT/tools/fetch_assets.py" assets
+
+      - name: Measure
+        run: |
+          javac -encoding UTF-8 -d classes \
+            "$PROJECT"/core/src/quran/*.java \
+            "$PROJECT"/core/tools/EvalTool.java
+
+          if [ -d eval/recordings ] && [ "$PROJECT" != "." ]; then
+            mkdir -p "$PROJECT/eval/recordings"
+            cp -r eval/recordings/. "$PROJECT/eval/recordings/"
+          fi
+
+          python3 -B "$PROJECT/tools/eval.py" "$PWD/classes" assets model > report.md
+          cat report.md >> "$GITHUB_STEP_SUMMARY"
+
+      - uses: actions/upload-artifact@v7
+        with:
+          name: recitation-report
+          path: report.md

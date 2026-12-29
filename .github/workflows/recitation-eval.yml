@@ -1,3 +1,4 @@
+
 name: Recitation Accuracy
 
 on:
@@ -23,6 +24,12 @@ jobs:
           if [ -f settings.gradle.kts ]; then dir=.; else dir=ai-quran; fi
           test -f "$dir/settings.gradle.kts"
           echo "PROJECT=$dir" >> "$GITHUB_ENV"
+
+      - name: Copy personal recordings
+        run: |
+          mkdir -p "$PROJECT/eval/recordings"
+          cp -f eval/recordings/* "$PROJECT/eval/recordings/"
+          test -f "$PROJECT/eval/recordings/manifest.csv"
 
       - uses: actions/setup-java@v6
         with:

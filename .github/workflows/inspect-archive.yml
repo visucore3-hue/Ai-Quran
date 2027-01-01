@@ -1,0 +1,43 @@
+name: Inspect Quran Archive
+
+on:
+workflow_dispatch:
+
+permissions:
+contents: read
+
+jobs:
+inspect:
+runs-on: ubuntu-latest
+steps:
+- name: Checkout repository
+uses: actions/checkout@v4
+
+  - name: Extract and print diagnostic files
+    run: |
+      python3 - <<'PY'
+      import zipfile
+
+      archive = "ai-quran-v17.7.zip"
+      targets = [
+          "build_quran_model.py",
+          "eval.py",
+          "fetch_assets.py",
+      ]
+
+      with zipfile.ZipFile(archive) as z:
+          for target in targets:
+              matches = [
+                  n for n in z.namelist()
+                  if n.endswith("/tools/" + target)
+              ]
+              if not matches:
+                  print(f"\nFILE NOT FOUND: {target}")
+                  continue
+
+              for name in matches:
+                  print("\n" + "=" * 80)
+                  print("FILE:", name)
+                  print("=" * 80)
+                  print(z.read(name).decode("utf-8", errors="replace"))
+      PY

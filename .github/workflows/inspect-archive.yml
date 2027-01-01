@@ -14,9 +14,11 @@ steps:
 uses: actions/checkout@v4
 
   - name: Extract and print diagnostic files
+    shell: bash
     run: |
       python3 - <<'PY'
       import zipfile
+      import sys
 
       archive = "ai-quran-v17.7.zip"
       targets = [
@@ -25,19 +27,25 @@ uses: actions/checkout@v4
           "fetch_assets.py",
       ]
 
-      with zipfile.ZipFile(archive) as z:
-          for target in targets:
-              matches = [
-                  n for n in z.namelist()
-                  if n.endswith("/tools/" + target)
-              ]
-              if not matches:
-                  print(f"\nFILE NOT FOUND: {target}")
-                  continue
+      try:
+          with zipfile.ZipFile(archive) as z:
+              for target in targets:
+                  matches = [
+                      n for n in z.namelist()
+                      if n.endswith("/tools/" + target)
+                  ]
 
-              for name in matches:
-                  print("\n" + "=" * 80)
-                  print("FILE:", name)
-                  print("=" * 80)
-                  print(z.read(name).decode("utf-8", errors="replace"))
+                  if not matches:
+                      print(f"\nFILE NOT FOUND: {target}")
+                      continue
+
+                  for name in matches:
+                      print("\n" + "=" * 80)
+                      print("FILE:", name)
+                      print("=" * 80)
+                      print(z.read(name).decode("utf-8", errors="replace"))
+
+      except Exception as e:
+          print("ERROR:", repr(e))
+          sys.exit(1)
       PY
